@@ -11,7 +11,7 @@ An experimental Windows x64 editor for Steam Controller startup and shutdown mel
 Download `SC2Melodies-0.1.0-preview-windows-x64.zip`, extract the entire folder,
 then run `SC2Melodies.exe`. No Python or command line is needed.
 
-**Requirements:** Windows x64, one Ibex Steam Controller hardware revision **74**,
+**Requirements:** Windows x64, one Steam Controller (2026), hardware revision **74**,
 USB connection, and exact firmware **6ACFF323** in the user's Steam installation.
 FFmpeg must be obtained separately; use **⚙** to choose `ffmpeg.exe`.
 Valve firmware, FFmpeg binaries and example music are not included.

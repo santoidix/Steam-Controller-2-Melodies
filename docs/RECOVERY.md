@@ -2,7 +2,7 @@
 
 Recovery writes the exact supported stock application firmware and removes both
 custom melodies. It is not a backup of arbitrary firmware or all settings.
-It requires Ibex hardware revision 74, a working bootloader, and the local
+It requires Steam Controller (2026), hardware revision 74 (firmware class `ibex`), a working bootloader, and the local
 hash-verified stock image. Recovery intentionally accepts an unknown/damaged
 application header on that hardware so an interrupted write can be repaired.
 Do not use it to downgrade an otherwise working controller with newer firmware.

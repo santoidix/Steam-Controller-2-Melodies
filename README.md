@@ -5,8 +5,9 @@ A minimal Windows editor for Steam Controller power-on and power-off melodies.
 [Русский](README.ru.md) · [Recovery](docs/RECOVERY.md) · [Credits](THIRD_PARTY.md)
 
 **Experimental Windows preview.** [Downloads](https://github.com/santoidix/SC2Melodies/releases)
-Power-on, power-off and stock recovery were tested by the author on one Ibex
-controller, hardware revision **74**, firmware **6ACFF323**. The generalized
+Power-on, power-off and stock recovery were tested by the author on one
+Steam Controller (2026), hardware revision **74**, firmware **6ACFF323**.
+`ibex` is the device's firmware class reported by its bootloader. The generalized
 device detection in this source preview has software tests only. Other revisions
 and firmware versions are unsupported. This is an unofficial project, not a Valve product.
 
