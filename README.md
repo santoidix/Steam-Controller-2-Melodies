@@ -5,11 +5,12 @@ A minimal Windows editor for Steam Controller power-on and power-off melodies.
 [Русский](README.ru.md) · [Recovery](docs/RECOVERY.md) · [Credits](THIRD_PARTY.md)
 
 **Experimental Windows preview.** [Downloads](https://github.com/santoidix/SC2Melodies/releases)
-Power-on, power-off and stock recovery were tested by the author on one
-Steam Controller (2026), hardware revision **74**, firmware **6ACFF323**.
-`ibex` is the device's firmware class reported by its bootloader. The generalized
-device detection in this source preview has software tests only. Other revisions
-and firmware versions are unsupported. This is an unofficial project, not a Valve product.
+Version **0.2.0-preview** targets hardware revision **74**, firmware **6ADFB8D0**.
+The owner confirmed a successful hardware test of the matching local candidate on
+3 November 2026. USB detection and automatic factory-file preservation were also
+verified on that controller. Testing on a second controller is still needed.
+`ibex` is the firmware class reported by the bootloader. Other revisions and firmware
+versions are unsupported by this release. This is an unofficial project, not a Valve product.
 
 ## Features
 
@@ -27,17 +28,35 @@ and firmware versions are unsupported. This is an unofficial project, not a Valv
 
 Installation writes modified application firmware over **USB**. The Puck is not
 used for writing. Keep USB connected until completion. Stock recovery was tested
-on the author's controller; recovery after every possible failure is not guaranteed.
+in earlier builds on 6ACFF323; a separate recovery retest on 6ADFB8D0 has not been
+recorded. Recovery after every possible failure is not guaranteed.
+
+## Firmware compatibility
+
+| App release | Hardware revision | Firmware |
+| --- | --- | --- |
+| [0.2.0-preview](https://github.com/santoidix/SC2Melodies/releases/tag/v0.2.0-preview) | 74 | 6ADFB8D0 |
+| [0.1.0-preview](https://github.com/santoidix/SC2Melodies/releases/tag/v0.1.0-preview) | 74 | 6ACFF323 |
+
+Choose the release matching the installed firmware. This is not a firmware upgrade or downgrade tool.
 
 ## Download and run
 
 Download the Windows x64 ZIP from Releases, extract the **entire folder**, and run
 `SC2Melodies.exe`. Keep `_internal` beside it. Python and a terminal are not needed.
 
-Use **⚙** to select `ffmpeg.exe` from an extracted Windows FFmpeg build; the dialog
-links to the official download page. The app looks for the exact supported stock
-firmware in Steam. You can also select your own copy in the same dialog.
-No firmware or FFmpeg binary is downloaded by the app.
+Select an audio file straight away. If FFmpeg is missing, the app downloads
+Gyan's FFmpeg 9.0.2 essentials build (~109 MB) over HTTPS, verifies a pinned SHA256,
+and saves the tool locally. The progress bar shows setup progress. Later launches
+reuse it, including offline. **⚙** still supports a manually installed `ffmpeg.exe`.
+
+When one supported controller is connected by USB, the app automatically preserves
+the supported factory firmware from Steam in `%LOCALAPPDATA%\SC2Melodies\recovery`.
+It verifies the file before and after copying, and again before installation.
+This is a **copy of the factory file from Steam, not a dump from the controller**;
+it does not back up existing custom sounds or all device settings. No firmware
+is downloaded. If the file is missing, audio editing still works, but writing is blocked.
+Use **↻ USB** to retry, or **⚙** to choose your own supported original file.
 
 ## Running from source
 
@@ -45,14 +64,15 @@ For developers: Windows, Python **3.12** with Tk, and FFmpeg with `loudnorm` sup
 Install dependencies with `python -m pip install -r requirements.txt` and run
 `python app.py`. The UI itself does not require a terminal after packaging.
 
-The app looks for `IBEX_FW_6ACFF323.fw` in the current user's Steam installation
+The app looks for `IBEX_FW_6ADFB8D0.fw` in the current user's Steam installation
 (`bin/hardwareupdater`), then in the default Steam installation. It checks SHA256:
 
 ```text
-44abd173c236ed43c424932f4b8d83f826d5a71a97a0f0b182427dfbc125dc7d
+330473552911bdad34423b1ad462f470c9805a9ff8976c1b20540c127aed8156
 ```
 
-If Steam no longer supplies this exact version, the preview cannot proceed.
+If Steam no longer supplies this exact version and no verified recovery copy is
+already saved, the preview cannot write firmware.
 Do not rename or substitute a newer firmware image. Developers may set
 `SC2_STOCK_FIRMWARE` to their own copy of that exact file.
 FFmpeg may be selected in **⚙**, placed on `PATH`, or selected via `SC2_FFMPEG`.
@@ -62,7 +82,8 @@ Neither Valve firmware nor FFmpeg binaries are included in this repository.
 
 1. Close Steam and connect **one** supported controller by USB.
 2. Select **ON** for power-on or **OFF** for power-off.
-3. Click **＋ ♫**, choose a file, adjust start and length, then click **✂**.
+3. Click **＋ ♫**, choose a file, wait for automatic FFmpeg setup if needed,
+   adjust start and length, then click **✂**. Editing works without a controller.
 4. Select a volume level for both custom melodies; changing it automatically
    reprocesses the selected source clip. Click **▶** to preview through the PC.
    This is not a controller speaker simulation.
@@ -100,7 +121,10 @@ preview limitations. See [release notes](docs/RELEASE-NOTES.md).
 
 Dependency paths are saved locally in `%LOCALAPPDATA%\SC2Melodies\paths.json`.
 
-Audio processing happens locally. The app makes no network requests. Generated
+Audio processing happens locally. Automatic FFmpeg setup contacts gyan.dev to
+download a pinned Windows build; audio, controller identifiers and firmware are
+not uploaded. There are no background update checks. The tool is stored under
+`%LOCALAPPDATA%\SC2Melodies\tools`. Generated
 firmware contains the selected audio; local diagnostic JSON contains controller
 serial numbers. **Do not upload these files in bug reports.** Report the app version,
 Windows version, hardware revision, firmware version, steps and error message,

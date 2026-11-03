@@ -71,10 +71,10 @@ class InterfaceTests(unittest.TestCase):
         import tkinter as tk
         import app
         root=tk.Tk()
-        ui=app.App(root)
+        ui=app.App(root,auto_prepare=False)
         try:
             root.update()
-            root.geometry('520x750');root.update()
+            root.geometry('520x790');root.update()
             self.assertEqual(len(ui.volume_buttons),4)
             for widget in list(ui.volume_buttons.values())+[ui.restore]:
                 self.assertTrue(widget.winfo_ismapped())
@@ -109,6 +109,7 @@ class InterfaceTests(unittest.TestCase):
             ui.setbusy(False)
             self.assertTrue(all(str(w['state'])=='normal' for w in ui.volume_buttons.values()))
         finally:
+            for callback in root.tk.call('after','info'):root.after_cancel(callback)
             root.destroy()
 
 

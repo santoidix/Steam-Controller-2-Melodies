@@ -3,9 +3,10 @@ import hashlib,json,math,os,pathlib,re,struct,subprocess,sys,time,zlib
 import flash
 import shutil
 import preferences
-from functools import lru_cache
+import audio_setup
+import tempfile
 ROOT=pathlib.Path(getattr(sys,'_MEIPASS',pathlib.Path(__file__).parent))
-STOCK_HASH='44abd173c236ed43c424932f4b8d83f826d5a71a97a0f0b182427dfbc125dc7d'
+STOCK_HASH='330473552911bdad34423b1ad462f470c9805a9ff8976c1b20540c127aed8156'
 BASE=0x8000
 # Max is 3 LU above the previous maximum; high retains the previous maximum.
 VOLUME_LEVELS={'max':0,'high':-3,'medium':-6,'quiet':-9}
@@ -16,38 +17,63 @@ def volume_filter(volume):
  return f'loudnorm=I=-17:TP=-3:LRA=7,volume={VOLUME_LEVELS[volume]+3}dB'
 
 class UserError(Exception):pass
+class DeviceCompatibilityError(UserError):pass
 
 def state_dir():
  p=pathlib.Path(os.environ.get('LOCALAPPDATA',str(pathlib.Path.home())))/'SC2Melody'
  p.mkdir(parents=True,exist_ok=True);return p
 
-@lru_cache(maxsize=1)
-def stock():
- # Read the user's own Steam installation; do not distribute Valve firmware.
+def recovery_path():
+ return preferences.config_path().parent/'recovery'/'IBEX_FW_6ADFB8D0.fw'
+
+def stock_candidates():
  candidates=[]
  configured=os.environ.get('SC2_STOCK_FIRMWARE') or preferences.load().get('stock')
  if configured:
   candidates.append(pathlib.Path(configured))
- else:
+ try:
+  import winreg
+  with winreg.OpenKey(winreg.HKEY_CURRENT_USER,r'Software\Valve\Steam') as key:
+   candidates.append(pathlib.Path(winreg.QueryValueEx(key,'SteamPath')[0])/'bin/hardwareupdater/IBEX_FW_6ADFB8D0.fw')
+ except OSError:pass
+ candidates.append(pathlib.Path(os.environ.get('ProgramFiles(x86)',r'C:\Program Files (x86)'))/'Steam/bin/hardwareupdater/IBEX_FW_6ADFB8D0.fw')
+ return candidates
+
+def verified_stock(path):
+ data=path.read_bytes()
+ if hashlib.sha256(data).hexdigest()!=STOCK_HASH:
+  raise UserError('Stock firmware SHA256 mismatch / Контрольная сумма заводской прошивки не совпала.')
+ flash.FirmwareImage.parse(path,data)
+ return data
+
+def stock():
+ # This is a preserved Steam file, NOT a flash dump from the controller.
+ # Re-read and verify the durable copy before every write, even after restart.
+ backup=recovery_path()
+ if backup.is_file():
+  try:return verified_stock(backup)
+  except (OSError,UserError,flash.ToolError):pass
+ for source in stock_candidates():
+  try:data=verified_stock(source)
+  except (OSError,UserError,flash.ToolError):continue
+  backup.parent.mkdir(parents=True,exist_ok=True)
+  with tempfile.NamedTemporaryFile(dir=backup.parent,suffix='.tmp',delete=False) as f:
+   temporary=pathlib.Path(f.name)
+   try:
+    f.write(data);f.flush();os.fsync(f.fileno())
+   except BaseException:
+    f.close();temporary.unlink(missing_ok=True);raise
   try:
-   import winreg
-   with winreg.OpenKey(winreg.HKEY_CURRENT_USER,r'Software\Valve\Steam') as key:
-    candidates.append(pathlib.Path(winreg.QueryValueEx(key,'SteamPath')[0])/'bin/hardwareupdater/IBEX_FW_6ACFF323.fw')
-  except OSError:pass
-  candidates.append(pathlib.Path(os.environ.get('ProgramFiles(x86)',r'C:\Program Files (x86)'))/'Steam/bin/hardwareupdater/IBEX_FW_6ACFF323.fw')
- for path in candidates:
-  if not path.is_file():continue
-  data=path.read_bytes()
-  if hashlib.sha256(data).hexdigest()!=STOCK_HASH:
-   raise UserError('Stock firmware SHA256 mismatch. Only IBEX_FW_6ACFF323 is supported.')
-  flash.FirmwareImage.parse(path,data)
-  return data
- raise UserError('IBEX_FW_6ACFF323.fw was not found in Steam. See README for setup. Do not substitute another version.')
+   verified_stock(temporary)
+   temporary.replace(backup)
+  finally:temporary.unlink(missing_ok=True)
+  return verified_stock(backup)
+ raise UserError('Не найдена оригинальная IBEX_FW_6ADFB8D0.fw в Steam. Запись заблокирована. Выберите свой оригинальный файл в ⚙.\nSupported stock firmware not found in Steam. Writing is blocked. Select your own original file in ⚙.')
 
 def callback_template():
  # Derive the callback from the hash-verified local firmware, then set gain 0.
  data=stock()
- code=bytearray(data[32+0x3b7ec-BASE:32+0x3b834-BASE])
+ code=bytearray(data[32+0x3b874-BASE:32+0x3b8bc-BASE])
  code[2]=0x10  # LDR device table: literal moved by four bytes.
  code[0x1a]=0x0b  # LDR descriptor: literal moved by four bytes.
  code[0x26:0x2a]=bytes.fromhex('002300bf00bf00bf')
@@ -55,24 +81,40 @@ def callback_template():
 
 def ffmpeg():
  configured=os.environ.get('SC2_FFMPEG') or preferences.load().get('ffmpeg')
- candidates=[configured] if configured else [shutil.which('ffmpeg'),pathlib.Path(sys.executable).parent/'ffmpeg.exe',ROOT/'ffmpeg.exe']
+ candidates=[configured,audio_setup.executable(),shutil.which('ffmpeg'),pathlib.Path(sys.executable).parent/'ffmpeg.exe',ROOT/'ffmpeg.exe']
  for path in candidates:
   if path and pathlib.Path(path).is_file():return str(path)
  raise UserError('FFmpeg not found. Open Settings (⚙) and choose ffmpeg.exe. / Откройте настройки (⚙) и выберите ffmpeg.exe.')
+
+def validate_ffmpeg(path):
+ path=pathlib.Path(path)
+ if not path.is_file() or path.name.lower()!='ffmpeg.exe':raise UserError('Choose ffmpeg.exe / Выберите ffmpeg.exe.')
+ result=subprocess.run([str(path),'-hide_banner','-filters'],capture_output=True,creationflags=getattr(subprocess,'CREATE_NO_WINDOW',0),timeout=15)
+ if result.returncode or b'loudnorm' not in result.stdout:raise UserError('This FFmpeg build does not provide loudnorm / В этой сборке FFmpeg нет loudnorm.')
+
+def ensure_audio(progress):
+ if os.environ.get('SC2_FFMPEG'):
+  path=os.environ['SC2_FFMPEG'];validate_ffmpeg(path);return path
+ try:
+  path=ffmpeg();validate_ffmpeg(path);return path
+ except (OSError,UserError,subprocess.SubprocessError):pass
+ try:
+  path=audio_setup.download(progress,validate_ffmpeg)
+  values=preferences.load();values['ffmpeg']=path;preferences.save(values)
+  return path
+ except Exception as exc:
+  raise UserError('Не удалось подготовить FFmpeg. Проверьте интернет и снова выберите мелодию, либо укажите ffmpeg.exe в ⚙.\nFFmpeg setup failed. Check your connection and select the audio again, or choose ffmpeg.exe in ⚙.\n'+str(exc)) from exc
 
 def configure_dependencies(stock_path='',ffmpeg_path=''):
  values=preferences.load()
  if stock_path:
   path=pathlib.Path(stock_path);data=path.read_bytes()
-  if hashlib.sha256(data).hexdigest()!=STOCK_HASH:raise UserError('Stock firmware SHA256 mismatch. Required: IBEX_FW_6ACFF323.fw / Нужна оригинальная прошивка IBEX_FW_6ACFF323.fw.')
+  if hashlib.sha256(data).hexdigest()!=STOCK_HASH:raise UserError('Stock firmware SHA256 mismatch. Required: IBEX_FW_6ADFB8D0.fw / Нужна оригинальная прошивка IBEX_FW_6ADFB8D0.fw.')
   flash.FirmwareImage.parse(path,data);values['stock']=str(path.resolve())
  if ffmpeg_path:
-  path=pathlib.Path(ffmpeg_path)
-  if not path.is_file() or path.name.lower()!='ffmpeg.exe':raise UserError('Choose ffmpeg.exe / Выберите ffmpeg.exe.')
-  result=subprocess.run([str(path),'-hide_banner','-filters'],capture_output=True,creationflags=getattr(subprocess,'CREATE_NO_WINDOW',0),timeout=15)
-  if result.returncode or b'loudnorm' not in result.stdout:raise UserError('This FFmpeg build does not provide loudnorm / В этой сборке FFmpeg нет loudnorm.')
+  path=pathlib.Path(ffmpeg_path);validate_ffmpeg(path)
   values['ffmpeg']=str(path.resolve())
- preferences.save(values);stock.cache_clear()
+ preferences.save(values)
 
 def duration(path):
  r=subprocess.run([ffmpeg(),'-hide_banner','-nostdin','-i',str(path)],capture_output=True,creationflags=getattr(subprocess,'CREATE_NO_WINDOW',0),timeout=30)
@@ -109,12 +151,12 @@ def build(samples):
  if len(callback)!=76 or callback[0x26:0x2e]!=bytes.fromhex('002300bf00bf00bf'):
   raise UserError('Шаблон обработчика повреждён.')
  callback_addr=(BASE+len(d)+3)&~3
- callback[0x16:0x1a]=bl(callback_addr+0x16,0x529c6)
- callback[0x3c:0x40]=bl(callback_addr+0x3c,0x50ada)
+ callback[0x16:0x1a]=bl(callback_addr+0x16,0x52a68)
+ callback[0x3c:0x40]=bl(callback_addr+0x3c,0x50b7c)
  struct.pack_into('<I',callback,0x48,desc_addr)
  assert append(callback)==callback_addr
  sequence_addr=append(struct.pack('<H2xIH2xI',0,callback_addr|1,math.ceil(len(samples)/8)+25,0))
- struct.pack_into('<II',d,0x6f0c8-BASE,sequence_addr,sequence_addr)
+ struct.pack_into('<II',d,0x6f180-BASE,sequence_addr,sequence_addr)
  if BASE+len(d)>=0x78000:raise UserError('Мелодия не помещается в доступную область прошивки.')
  h=bytearray(original[:32]);struct.pack_into('<II',h,4,len(d),zlib.crc32(d));image=bytes(h)+d
  flash.FirmwareImage.parse(pathlib.Path('custom.fw'),image)
@@ -139,11 +181,23 @@ def find_device():
  mode,device=candidates[0]
  if mode=='boot':check_device(device)
  else:
-  if device.hardware_id!=74 or device.current_ts!=0x6acff323:
-   raise UserError('Only hardware revision 74 with firmware 6ACFF323 is supported.')
+  if device.hardware_id!=74 or device.current_ts!=0x6adfb8d0:
+   raise DeviceCompatibilityError(f'Контроллер: ревизия {device.hardware_id}, прошивка {device.current_ts or 0:08X}. Эта сборка поддерживает только ревизию 74 / 6ADFB8D0.\nЗапись не начиналась, прошивка не изменена.\nThis build requires hardware 74 / firmware 6ADFB8D0. No firmware was written.')
   if not device.serial_number or device.serial_number=='None':
    raise UserError('Cannot identify controller serial number.')
  return mode,device
+
+def connection_key():
+ # Cheap presence check only. No mode changes, flash commands or audio playback.
+ import hid
+ usb=tuple(sorted(str(d['path']) for d in hid.enumerate(0x28de,0x1302)))
+ boot=tuple(sorted(port for port,kind in flash.list_bootloader_ports() if kind=='ibex'))
+ return usb,boot
+
+def prepare_connected_recovery():
+ find_device()  # Validate exactly one supported device; never reboot it here.
+ stock()
+ return recovery_path()
 
 def boot_device(progress):
  mode,device=find_device()
@@ -168,9 +222,22 @@ def permitted_header(header):
  for p in state_dir().glob('melody-*.fw'):
   try:
    data=p.read_bytes();flash.FirmwareImage.parse(p,data)
-   if data[:32]==header:return True
+   if data[:32]==header and matches_baseline(data):return True
   except (OSError,flash.ToolError):pass
  return False
+
+def matches_baseline(image):
+ # Reject retained images for an older firmware, even when their headers match.
+ original=stock()
+ if len(image)<len(original):return False
+ ranges=[(32+0x1d88e-BASE,32+0x1d88e-BASE+4),
+         (32+0x6f180-BASE,32+0x6f180-BASE+8),
+         (32+0x6f180-BASE+16,32+0x6f180-BASE+20)]
+ start=32
+ for left,right in sorted(ranges):
+  if image[start:left]!=original[start:left]:return False
+  start=right
+ return image[start:len(original)]==original[start:]
 
 def install(image,restore,progress,samples=None,target="startup",volume="max"):
  if not restore:volume_filter(volume)
@@ -234,15 +301,15 @@ def build_pair(startup=None,shutdown=None,volume="max"):
   audio=balanced(samples,4000,volume=volume)
   sample_addr=append(audio);desc_addr=append(struct.pack('<IHBB',sample_addr,len(audio),9,0))
   callback=bytearray(callback_template());callback_addr=(BASE+len(d)+3)&~3
-  callback[0x16:0x1a]=bl(callback_addr+0x16,0x529c6);callback[0x3c:0x40]=bl(callback_addr+0x3c,0x50ada)
+  callback[0x16:0x1a]=bl(callback_addr+0x16,0x52a68);callback[0x3c:0x40]=bl(callback_addr+0x3c,0x50b7c)
   struct.pack_into('<I',callback,0x48,desc_addr);assert append(callback)==callback_addr
   seq=append(struct.pack('<H2xIH2xI',0,callback_addr|1,math.ceil(len(audio)/4)+25,0))
-  if kind=='startup':struct.pack_into('<II',d,0x6f0c8-BASE,seq,seq)
+  if kind=='startup':struct.pack_into('<II',d,0x6f180-BASE,seq,seq)
   else:
-   struct.pack_into('<I',d,0x6f0c8-BASE+16,seq)
+   struct.pack_into('<I',d,0x6f180-BASE+16,seq)
    # Ordinary power-off currently schedules shutdown after 0.5 seconds.
    # Keep its scheduling mechanism and allow the chosen clip plus a margin.
-   at=0x1d836-BASE
+   at=0x1d88e-BASE
    if original[32+at:32+at+4]!=bytes.fromhex('4ff48042'):raise UserError('Неизвестная инструкция задержки выключения.')
    ticks=max(0x4000,math.ceil((len(audio)/4000+.15)*4)*8192)
    d[at:at+4]=_mov_r2(ticks)
@@ -257,7 +324,7 @@ def image_for_header(header):
  for p in candidates:
   try:
    data=p.read_bytes();flash.FirmwareImage.parse(p,data)
-   if data[:32]==header:return data
+   if data[:32]==header and matches_baseline(data):return data
   except (OSError,flash.ToolError):pass
  raise UserError('Не найден сохранённый образ текущей прошивки. Вторая мелодия не будет перезаписана. Верните штатную прошивку или используйте папку с историей этого приложения.')
 
@@ -270,7 +337,7 @@ def extract_pair(image):
   return image[off:off+size]
  result={}
  for kind,index in [('startup',0),('shutdown',4)]:
-  table=32+0x6f0c8-BASE+index*4
+  table=32+0x6f180-BASE+index*4
   if image[table:table+4]==original[table:table+4]:result[kind]=None;continue
   seq=struct.unpack_from('<I',image,table)[0];callback=struct.unpack('<I',read(seq+4,4))[0]&~1
   # Recognize our 72-byte initial callback or the 76-byte gain-0 family.

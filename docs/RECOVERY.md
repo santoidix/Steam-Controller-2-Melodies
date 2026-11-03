@@ -2,6 +2,10 @@
 
 Recovery writes the exact supported stock application firmware and removes both
 custom melodies. It is not a backup of arbitrary firmware or all settings.
+On USB detection the app preserves the verified factory file from Steam under
+`%LOCALAPPDATA%\SC2Melodies\recovery`. It does not read firmware out of the controller.
+The preserved copy remains usable if Steam later removes that file. Missing or
+corrupt recovery data blocks writing unless a valid original can be found again.
 It requires Steam Controller (2026), hardware revision 74 (firmware class `ibex`), a working bootloader, and the local
 hash-verified stock image. Recovery intentionally accepts an unknown/damaged
 application header on that hardware so an interrupted write can be repaired.
@@ -20,6 +24,12 @@ with serial numbers removed. Do not try images for other revisions.
 ---
 
 Восстановление записывает штатную прошивку поддерживаемой версии и удаляет обе
+пользовательские мелодии. При обнаружении USB заводской файл из Steam сохраняется
+в `%LOCALAPPDATA%\SC2Melodies\recovery`. Это не копия памяти контроллера.
+Сохранённый файл проверяется перед записью; его отсутствие или повреждение
+блокирует запись, если оригинал больше не удаётся найти.
+
+Восстановление удаляет обе
 пользовательские мелодии. Нужны ревизия 74, рабочий загрузчик и оригинальный файл
 прошивки с проверенной контрольной суммой. Не используйте эту функцию для
 понижения версии исправного контроллера с более новой прошивкой.

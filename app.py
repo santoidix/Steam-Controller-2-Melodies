@@ -4,10 +4,11 @@ import backend
 import setup_dialog
 
 class App:
- def __init__(self,root):
+ def __init__(self,root,auto_prepare=True):
   self.root=root;self.q=queue.Queue();self.busy=False;self.samples=None;self.raw_samples=None;self.image=None;self.path=None;self.total=0;self.changing=False
   self.lang='ru';self.tipwindow=None
-  root.title('SC2 Melodies');root.geometry('540x770');root.minsize(520,750);root.configure(bg='#171d25')
+  self.operation_lock=threading.Lock();self.closed=False;self.checking=False;self.last_connection=None;self.recovery_state='waiting';self.installing=False
+  root.title('SC2 Melodies 0.2.0');root.geometry('540x810');root.minsize(520,790);root.configure(bg='#171d25')
   style=ttk.Style();style.theme_use('clam')
   style.configure('.',background='#171d25',foreground='#dce5ee',font=('Segoe UI',10))
   style.configure('TFrame',background='#171d25')
@@ -81,8 +82,10 @@ class App:
   foot=ttk.Frame(frame);foot.pack(fill='x')
   self.status=ttk.Label(foot,text='♫  →  ✂  →  ▶  →  USB',style='Sub.TLabel',wraplength=370);self.status.pack(side='left',fill='x',expand=True)
   self.restore=ttk.Button(foot,text='↶',command=lambda:self.start_install(True),width=3);self.restore.pack(side='right');self.tip(self.restore,'Вернуть обе штатные мелодии','Restore both original melodies')
+  self.recovery_status=ttk.Label(frame,text='',style='Sub.TLabel',wraplength=470);self.recovery_status.pack(anchor='w',pady=(8,0));self.update_recovery_status()
   self.controls=[self.pick,self.preview,self.detect,self.go,self.restore,self.startscale,self.startentry,self.lengthscale,self.lengthentry,self.apply,self.targetbox,self.offbox,self.language,self.settings]+list(self.volume_buttons.values())
   root.protocol('WM_DELETE_WINDOW',self.close);root.after(80,self.pump);root.after(10,self.dark_titlebar)
+  if auto_prepare:root.after(600,self.watch_connection)
  def dark_titlebar(self):
   if sys.platform!='win32':return
   try:
@@ -96,18 +99,42 @@ class App:
  def t(self,ru,en):return ru if self.lang=='ru' else en
  def open_settings(self,need_audio=True):
   if self.busy:return False
-  return setup_dialog.show(self.root,self.t,need_audio)
- def ensure_dependencies(self,need_audio=True):
-  try:
-   backend.stock()
-   if need_audio:backend.ffmpeg()
-   return True
-  except (OSError,backend.UserError):return self.open_settings(need_audio)
+  result=setup_dialog.show(self.root,self.t,need_audio)
+  self.last_connection=None
+  return result
+ def update_recovery_status(self):
+  labels={'waiting':('Копия заводской прошивки: ожидает USB','Factory firmware copy: waiting for USB'),
+          'ready':('✓ Заводская прошивка сохранена из Steam / файла','✓ Factory firmware preserved from Steam / file'),
+          'missing':('Копия прошивки не готова · ↻ USB или ⚙','Recovery copy not ready · ↻ USB or ⚙')}
+  self.recovery_status.configure(text=self.t(*labels[self.recovery_state]))
+ def watch_connection(self):
+  if self.closed:return
+  if not self.busy and not self.checking:
+   self.checking=True
+   def check():
+    acquired=self.operation_lock.acquire(blocking=False)
+    try:
+     if not acquired:return
+     key=backend.connection_key()
+     if key==self.last_connection:return
+     self.last_connection=key
+     if not any(key):self.q.put(('recovery',('waiting',None)));return
+     try:
+      backend.prepare_connected_recovery();self.q.put(('recovery',('ready',None)))
+     except Exception as exc:self.q.put(('recovery',('missing',str(exc))))
+    except Exception:
+     self.last_connection=None
+    finally:
+     if acquired:self.operation_lock.release()
+     self.checking=False
+   threading.Thread(target=check,daemon=True).start()
+  self.root.after(3000,self.watch_connection)
  def switch_language(self):
   self.lang='en' if self.lang=='ru' else 'ru';self.status.configure(text='♫  →  ✂  →  ▶  →  USB')
   self.volume_label.configure(text=self.t('Громкость обеих мелодий','Volume for both melodies'))
   for level,button in self.volume_buttons.items():
    button.configure(text=self.volume_bars[level]+'\n'+self.t(*self.volume_names[level]))
+  self.update_recovery_status()
  def volume_changed(self):
   if self.busy:return
   winsound.PlaySound(None,0)
@@ -138,22 +165,26 @@ class App:
   for w in self.controls:w.configure(state='disabled' if value else 'normal')
   if not value:
    self.targetbox.configure(state="normal");self.offbox.configure(state="normal")
-   self.go.configure(state='normal' if self.image else 'disabled');self.preview.configure(state='normal' if self.samples else 'disabled')
+   self.go.configure(state='normal' if self.raw_samples else 'disabled');self.preview.configure(state='normal' if self.samples else 'disabled')
    for w in (self.startscale,self.startentry,self.lengthscale,self.lengthentry,self.apply):w.configure(state='normal' if self.total else 'disabled')
  def run(self,fn):
   self.setbusy(True)
   def work():
-   try:fn()
+   try:
+    with self.operation_lock:fn()
+   except backend.DeviceCompatibilityError as e:self.q.put(('preflight_error',str(e)))
    except Exception as e:self.q.put(('error',str(e)))
    finally:self.q.put(('idle',None))
   threading.Thread(target=work,daemon=False).start()
  def progress(self,value,text):self.q.put(('progress',(value,text)))
+ def setup_progress(self,value,text):self.q.put(('setup_progress',(value,text)))
  def choose(self):
-  if not self.ensure_dependencies():return
+  if self.busy:return
   path=filedialog.askopenfilename(title=self.t('Мелодия до 3 секунд','Audio clip · up to 3 seconds'),filetypes=[(self.t('Аудиофайлы','Audio files'),'*.mp3 *.wav *.flac *.m4a *.ogg *.aac *.wma'),(self.t('Все файлы','All files'),'*.*')])
   if not path:return
-  self.samples=None;self.raw_samples=None;self.image=None;self.path=path;self.bar['value']=0;self.status.configure(text=self.t('Читаю аудиофайл…','Reading audio…'))
+  self.samples=None;self.raw_samples=None;self.image=None;self.path=path;self.total=0;self.bar['value']=0;self.status.configure(text=self.t('Подготовка обработки звука…','Preparing audio support…'))
   def task():
+   backend.ensure_audio(self.setup_progress)
    self.q.put(('loaded',(path,backend.duration(path))))
   self.run(task)
  def trim_changed(self,*args):
@@ -178,7 +209,7 @@ class App:
   path=self.path;volume=self.volume.get()
   def task():
    raw=backend.convert(path,start,length)
-   samples=backend.balanced(raw,volume=volume);image=backend.build(samples)
+   samples=backend.balanced(raw,volume=volume);image=None
    self.q.put(('file',(path,samples,image,raw)))
   self.run(task)
  def listen(self):
@@ -190,11 +221,14 @@ class App:
  def detect_device(self):
   self.status.configure(text=self.t('Поиск контроллера…','Searching for controller…'))
   def task():
-   mode,device=backend.find_device();self.progress(0,self.t('Контроллер найден: ','Controller found: ')+(self.t('загрузчик, можно записывать.','bootloader, ready to install.') if mode=='boot' else self.t('USB, готов к установке.','USB, ready to install.')))
+   try:backend.prepare_connected_recovery()
+   except Exception:
+    self.q.put(('recovery',('missing',None)));raise
+   self.q.put(('recovery',('ready',None)))
+   self.setup_progress(100,self.t('Контроллер найден. Заводской файл сохранён.','Controller found. Factory firmware file preserved.'))
   self.run(task)
  def start_install(self,restore):
-  if not restore and self.image is None:return
-  if restore and not self.ensure_dependencies(need_audio=False):return
+  if not restore and self.raw_samples is None:return
   title=self.t('Возврат штатных мелодий','Restore original melodies') if restore else self.t('Установка мелодии ','Install melody: ')+(self.target.get().lower() if self.lang=='ru' else ('power-off' if self.target.get()=='Выключения' else 'power-on'))
   text=(self.t('Будет записана сохранённая штатная прошивка.','The original firmware and both original melodies will be restored.') if restore else self.t('Будет заменена мелодия ','Replace melody: ')+(self.target.get().lower() if self.lang=='ru' else ('power-off' if self.target.get()=='Выключения' else 'power-on'))+self.t('. Вторая мелодия сохранится. Громкость обеих будет выровнена.','. The other melody is preserved. Both custom clips are loudness-balanced.'))+self.t('\n\nНе отключайте USB и не закрывайте программу до завершения записи.\n\nПродолжить?','\n\nKeep USB connected and the app open until installation finishes.\n\nContinue?')
   if not restore:
@@ -204,6 +238,7 @@ class App:
   volume=self.volume.get();image=self.image;samples=self.raw_samples;target='shutdown' if self.target.get()=='Выключения' else 'startup'
   def task():
    backend.install(image,restore,self.progress,samples=samples,target=target,volume=volume);self.q.put(('done',restore))
+  self.installing=True
   self.run(task)
  def pump(self):
   try:
@@ -212,9 +247,16 @@ class App:
     if kind=='progress':
      self.bar['value']=data[0]
      self.status.configure(text=data[1] if self.lang=='ru' else ('✓' if data[0]>=100 else f'USB · {int(data[0])}%'))
-    elif kind=='idle':self.setbusy(False)
-    elif kind=='error':
-     self.status.configure(text=self.t('Операция остановлена.','Operation stopped.'));messagebox.showerror(self.t('Не удалось завершить','Could not finish'),data+self.t('\n\nЕсли запись уже началась, оставьте USB подключённым и воспользуйтесь кнопкой возврата штатной мелодии.','\n\nIf writing already started, keep USB connected and use ↶ to restore the original firmware.'),parent=self.root)
+    elif kind=='setup_progress':
+     self.bar['value']=data[0];self.status.configure(text=data[1])
+    elif kind=='recovery':
+     self.recovery_state=data[0];self.update_recovery_status()
+     if data[1] and not self.busy:self.status.configure(text=data[1])
+    elif kind=='idle':self.installing=False;self.setbusy(False)
+    elif kind in ('error','preflight_error'):
+     self.status.configure(text=self.t('Операция остановлена.','Operation stopped.'))
+     note=self.t('\n\nЕсли запись уже началась, оставьте USB подключённым и воспользуйтесь кнопкой возврата штатной мелодии.','\n\nIf writing already started, keep USB connected and use ↶ to restore the original firmware.') if self.installing and kind!='preflight_error' else ''
+     messagebox.showerror(self.t('Не удалось завершить','Could not finish'),data+note,parent=self.root)
     elif kind=='loaded':
      self.path,self.total=data
      self.changing=True;self.startvar.set(0);self.lengthvar.set(min(3,self.total));self.changing=False
@@ -232,10 +274,10 @@ class App:
   self.root.after(80,self.pump)
  def close(self):
   if self.busy:messagebox.showinfo(self.t('Операция выполняется','Busy'),self.t('Дождитесь завершения текущей операции.','Wait for the current operation to finish.'),parent=self.root);return
-  winsound.PlaySound(None,0);self.root.destroy()
+  self.closed=True;winsound.PlaySound(None,0);self.root.destroy()
 
 if __name__=='__main__':
- root=tk.Tk();app=App(root)
+ root=tk.Tk();app=App(root,auto_prepare='--smoke-ui' not in sys.argv)
  if '--smoke-ui' in sys.argv:
   root.update();assert len(app.controls)==18;root.destroy()
  else:root.mainloop()

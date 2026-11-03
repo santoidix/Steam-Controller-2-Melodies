@@ -4,8 +4,8 @@ Build a public portable preview with `python build_release.py`. The ZIP includes
 matching application source, dependency notices and a SHA256 checksum. It excludes
 Valve firmware, FFmpeg and user audio. Do not publish the personal development builds.
 
-The first release is **0.1.0-preview**. See [release notes](RELEASE-NOTES.md).
-The GitHub Actions workflow builds on Windows and publishes this prerelease once;
+The current release is **0.2.0-preview**. See [release notes](RELEASE-NOTES.md).
+The GitHub Actions workflow builds on Windows and publishes each version once;
 subsequent runs do not replace an existing release.
 
 Before a stable release:
