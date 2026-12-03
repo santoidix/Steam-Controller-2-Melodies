@@ -11,7 +11,7 @@ sys.path.insert(0, str(pathlib.Path(__file__).resolve().parents[1]))
 import backend
 
 
-def usb(serial='TEST-CONTROLLER', revision=74, timestamp=0x6adfb8d0):
+def usb(serial='TEST-CONTROLLER', revision=74, timestamp=0x6ae90bc5):
     return Device(type_id=backend.flash.TYPE_TRITON_USB, serial_number=serial,
                   hardware_id=revision, current_ts=timestamp)
 
@@ -71,7 +71,7 @@ class FirmwareTests(unittest.TestCase):
         pair=backend.extract_pair(data)
         self.assertEqual(len(pair['startup']),24000)
         self.assertEqual(len(pair['shutdown']),24000)
-        self.assertEqual(data[32+0x1d88e-backend.BASE:32+0x1d892-backend.BASE],backend._mov_r2(106496))
+        self.assertEqual(data[32+0x1d8a2-backend.BASE:32+0x1d8a6-backend.BASE],backend._mov_r2(106496))
 
     def test_overlong_audio_blocked(self):
         with self.assertRaises(backend.UserError):

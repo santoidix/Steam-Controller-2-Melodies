@@ -8,7 +8,7 @@ import sys
 import zipfile
 
 ROOT=pathlib.Path(__file__).resolve().parent
-VERSION='0.2.0-preview'
+VERSION='0.3.0-preview'
 
 
 def sources():

@@ -8,7 +8,7 @@ class App:
   self.root=root;self.q=queue.Queue();self.busy=False;self.samples=None;self.raw_samples=None;self.image=None;self.path=None;self.total=0;self.changing=False
   self.lang='ru';self.tipwindow=None
   self.operation_lock=threading.Lock();self.closed=False;self.checking=False;self.last_connection=None;self.recovery_state='waiting';self.installing=False
-  root.title('SC2 Melodies 0.2.0');root.geometry('540x810');root.minsize(520,790);root.configure(bg='#171d25')
+  root.title('SC2 Melodies 0.3.0 - 6AE90BC5');root.geometry('540x810');root.minsize(520,790);root.configure(bg='#171d25')
   style=ttk.Style();style.theme_use('clam')
   style.configure('.',background='#171d25',foreground='#dce5ee',font=('Segoe UI',10))
   style.configure('TFrame',background='#171d25')

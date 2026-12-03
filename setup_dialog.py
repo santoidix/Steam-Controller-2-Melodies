@@ -26,7 +26,7 @@ def show(parent,translate,need_audio=True):
     ttk.Label(body,text=t('Файлы на вашем компьютере','Files on your computer'),font=('Segoe UI',15,'bold')).pack(anchor='w')
     ttk.Label(body,text=t('Автонастройка включена. Эти поля — для ручного выбора файлов.','Automatic setup is enabled. These fields are optional manual overrides.'),wraplength=540).pack(anchor='w',pady=(8,16))
     entries={}
-    for key,title in [('stock','IBEX_FW_6ADFB8D0.fw'),('ffmpeg','ffmpeg.exe')]:
+    for key,title in [('stock','IBEX_FW_6AE90BC5.fw'),('ffmpeg','ffmpeg.exe')]:
         ttk.Label(body,text=title).pack(anchor='w')
         row=ttk.Frame(body);row.pack(fill='x',pady=(4,12))
         variable=tk.StringVar(value=values.get(key,''));entries[key]=variable

@@ -38,7 +38,8 @@ jobs:
           COMMIT_SHA: ${{ github.sha }}
         shell: pwsh
         run: |
-          gh release view v0.2.0-preview *> $null
+          gh release view v0.3.0-preview *> $null
           if ($LASTEXITCODE -eq 0) { Write-Output 'Preview release already exists; leaving it unchanged.'; exit 0 }
-          gh release create v0.2.0-preview dist/SC2Melodies-0.2.0-preview-windows-x64.zip dist/SC2Melodies-0.2.0-preview-windows-x64.sha256 --target $env:COMMIT_SHA --title 'SC2Melodies 0.2.0-preview' --notes-file docs/RELEASE-NOTES.md --prerelease
+          gh release create v0.3.0-preview dist/SC2Melodies-0.3.0-preview-windows-x64.zip dist/SC2Melodies-0.3.0-preview-windows-x64.sha256 --target $env:COMMIT_SHA --title 'SC2Melodies 0.3.0-preview' --notes-file docs/RELEASE-NOTES.md --prerelease
           if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+

@@ -1,49 +1,53 @@
-# SC2Melodies 0.2.0-preview
+# SC2Melodies 0.3.0-preview
 
-Automatic setup and support for firmware **6ADFB8D0** in the Windows x64 startup/shutdown melody editor.
+**Experimental Windows preview — software-validated, not yet tested on a controller.**
 
-The owner confirmed a successful hardware test of the matching local candidate on
-3 November 2026. The published firmware/audio code is unchanged from that candidate.
-27 local software tests passed; FFmpeg download, SHA256 verification and audio
-processing were exercised end to end.
+This release targets Steam Controller (2026), hardware revision **74**, firmware
+**6AE90BC5**. Audio callback addresses, playback calls, the melody script table and
+ordinary power-off delay were mapped against the new hash-verified factory image.
+Unsupported hardware and firmware remain blocked.
 
-- Choose audio immediately; no controller or firmware file is needed for editing and preview.
-- Missing FFmpeg is downloaded automatically from gyan.dev (~109 MB), checked against
-  a pinned SHA256, validated for audio normalization, and reused on later launches.
-- Connecting one supported controller by USB automatically preserves the verified
-  factory firmware file from Steam. This is **not a firmware dump from the controller**.
-- Writing is blocked if the verified factory recovery copy cannot be saved or read.
-- Manual dependency selection is still available through **⚙**.
-- ON/OFF selection, three-second trimming, four volume levels and factory restoration remain available.
+All **27 local tests passed**, including firmware/audio integration tests with the
+new factory file and FFmpeg. Offline checks compared audio playback code and all
+eight original script sequences, checked generated images and verified the changed
+bytes were confined to the intended patch locations. The local packaged app also
+passed its UI smoke check and archive integrity check. These are software checks;
+USB installation, listening and stock recovery on 6AE90BC5 remain unverified.
 
-Download `SC2Melodies-0.2.0-preview-windows-x64.zip`, extract the entire folder,
-then run `SC2Melodies.exe`. No Python or command line is needed.
-Do not delete existing `%LOCALAPPDATA%\SC2Melody` history when updating.
+The editor retains ON/OFF selection, three-second trimming, four volume levels,
+loudness normalization, automatic FFmpeg setup and preservation of the verified
+factory file from Steam. This preserved file is not a dump of controller memory.
 
-**Requirements for writing:** Windows x64, one Steam Controller (2026), hardware
-revision **74**, USB connection and supported original firmware **6ADFB8D0** in Steam
-or a previously saved/selected verified copy. Valve firmware and FFmpeg binaries are
-not bundled. First-time automatic FFmpeg setup requires internet; audio is processed
-locally and is never uploaded.
+Download `SC2Melodies-0.3.0-preview-windows-x64.zip`, extract the entire folder and
+run `SC2Melodies.exe`. Keep `_internal` beside it. Close Steam and connect directly
+by USB for writing. Keep USB connected until completion and read the recovery guide.
 
-This remains an experimental prerelease tested on one controller. Earlier startup,
-shutdown and recovery tests used 6ACFF323. A separate recovery retest on 6ADFB8D0
-has not been recorded; testing on a second controller is still needed.
-The highest volume preset still needs hardware listening. Keep USB connected while
-writing and read the recovery guide first. Other hardware/firmware is unsupported.
+Required factory file: `IBEX_FW_6AE90BC5.fw`. The app verifies its SHA256 and blocks
+writing if no verified recovery file is available. Firmware, FFmpeg and personal
+audio are not bundled; first-time automatic FFmpeg setup requires internet.
+
+Choose the app version matching the controller firmware: 0.3.0 for 6AE90BC5,
+0.2.0 for 6ADFB8D0, 0.1.0 for 6ACFF323. This app is not a firmware upgrade or
+downgrade tool. Keep `%LOCALAPPDATA%\SC2Melody` history when updating.
+Automatic migration of custom sounds across firmware versions is not included:
+after a Steam firmware update, choose and install your audio files again.
 
 ---
 
-**Проверка:** владелец подтвердил работу локальной сборки на ревизии 74 с прошивкой
-6ADFB8D0. Логика прошивки и обработки звука в публикации сохранена без изменений.
-Для 6ACFF323 остаётся доступен выпуск 0.1.0-preview.
+**Экспериментальная версия: программные проверки пройдены, на контроллере
+эта версия пока не проверена.**
 
-**Что нового:** выбирайте музыку сразу — FFmpeg скачается и настроится автоматически
-(около 109 МБ). При подключении контроллера программа сама сохранит проверенный
-заводской файл из Steam. Это копия файла для возврата заводских мелодий, а не
-считывание установленной прошивки с контроллера. Без проверенной копии запись
-заблокирована, но редактирование и прослушивание доступны.
+Добавлена работа с прошивкой **6AE90BC5**, ревизией **74**. Обновлены адреса
+обработчиков мелодий и задержки выключения. Пройдены 27 локальных тестов,
+проверка запуска собранного приложения и целостности архива.
+Запись по USB, прослушивание и возврат заводской прошивки на этой версии
+ещё требуют проверки на контроллере.
 
-Скачайте ZIP, распакуйте целиком и запустите `SC2Melodies.exe`. Поддержка записи:
-ревизия **74**, прошивка **6ADFB8D0**, USB. Сохраните папку `%LOCALAPPDATA%\SC2Melody`
-при обновлении — там находятся прежние пользовательские образы.
+Скачайте ZIP, распакуйте всю папку и запустите `SC2Melodies.exe`.
+Автоматическая настройка FFmpeg и сохранение заводского файла из Steam сохранены.
+Проверенная копия заводского файла обязательна для записи; это не копия памяти
+контроллера. Для старых прошивок используйте соответствующий предыдущий выпуск.
+
+Автоматического переноса мелодий между версиями прошивки в программе нет.
+После обновления Steam выберите аудиофайлы и установите их заново.
+Не удаляйте папку истории `%LOCALAPPDATA%\SC2Melody`.
